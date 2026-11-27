@@ -1,0 +1,14 @@
+{
+  "name": "lead-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Find local contractors without a website and work through them like a to-do list.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "demo": "DEMO=1 node server.js"
+  },
+  "engines": {
+    "node": ">=20.12"
+  }
+}

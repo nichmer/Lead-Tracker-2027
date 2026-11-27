@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Leads">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="theme-color" content="#000000">
+  <link rel="apple-touch-icon" href="/icon.png">
+  <link rel="icon" href="/icon.png">
+  <title>Leads · Sign in</title>
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    .gate { min-height: 100dvh; display: grid; place-items: center; padding: 24px 20px; }
+    .gate form { width: min(360px, 100%); display: grid; gap: 14px; }
+    .gate .wordmark { font-size: 28px; margin-bottom: 18px; justify-self: center; }
+    .gate .wordmark::before { width: 11px; height: 11px; }
+    .gate input {
+      width: 100%; border: 0; border-radius: 14px; padding: 16px 18px; font-size: 17px;
+      background: var(--fill); color: var(--text);
+    }
+    .gate input:focus { outline: 2px solid var(--neon); outline-offset: 0; }
+    .gate .error { text-align: center; margin: 0; }
+  </style>
+</head>
+<body>
+  <main class="gate">
+    <form id="login" novalidate>
+      <span class="wordmark">Leads</span>
+      <label class="sr" for="pw">Password</label>
+      <input id="pw" type="password" autocomplete="current-password" placeholder="Password" autofocus required>
+      <button class="btn btn-primary" type="submit">Sign in</button>
+      <p class="error" id="err" hidden></p>
+    </form>
+  </main>
+  <script>
+    const form = document.getElementById('login'), err = document.getElementById('err');
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = form.querySelector('button');
+      btn.disabled = true; err.hidden = true;
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: document.getElementById('pw').value }),
+        });
+        if (res.ok) return location.replace('/');
+        err.textContent = (await res.json().catch(() => ({}))).error || 'Couldn’t sign in.';
+        err.hidden = false;
+      } catch { err.textContent = 'Can’t reach the server.'; err.hidden = false; }
+      btn.disabled = false;
+    });
+  </script>
+</body>
+</html>

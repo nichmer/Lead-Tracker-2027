@@ -1,6 +1,7 @@
 // In-person "hubs": tight clusters of ~10 walk-in small businesses with no
 // website, all within driving range of home base (Fenton, MO).
 import crypto from 'node:crypto';
+import { checkAll } from './sitecheck.js';
 
 export const HOME = { lat: 38.5131, lng: -90.4360, label: 'Fenton, MO' };
 
@@ -209,7 +210,22 @@ export function createHubs({ db, save, searchText, distanceKm, socialLabel, city
     }
     await Promise.all(Array.from({ length: 4 }, worker));
     if (fatal) { H.status = 'error'; H.error = fatal.message; save(); return; }
-    const fresh = buildHubs(candidates);
+
+    // Drop shops whose website we can find under their name; tag the unsure ones.
+    H.phase = 'checking';
+    H.progress = { done: 0, total: candidates.length };
+    const verified = [];
+    await checkAll(candidates, (stop, r) => {
+      if (r.status !== 'match') {
+        if (r.status === 'possible') stop.possibleSite = r.url;
+        verified.push(stop);
+      }
+      H.progress.done++;
+      save();
+    });
+    H.phase = null;
+    H.removedWithSite = candidates.length - verified.length;
+    const fresh = buildHubs(verified);
     H.hubs.push(...fresh);
     H.lastFound = fresh.length;
     H.scans = (H.scans || 0) + 1;

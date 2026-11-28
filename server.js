@@ -7,6 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createHubs } from './hubs.js';
+import { checkAll } from './sitecheck.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 try { process.loadEnvFile(path.join(ROOT, '.env')); } catch {}
@@ -237,9 +238,36 @@ async function scan(list) {
   }
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));
   if (fatal) { list.status = 'error'; list.error = fatal.message; }
-  else list.status = 'done';
+  else {
+    await verifyLeads(list);
+    list.status = 'done';
+  }
   list.finishedAt = new Date().toISOString();
   save();
+}
+
+// Second pass: look for websites Google doesn't list. Confirmed sites are
+// dropped (unless you already called them); unconfirmed ones get tagged.
+async function verifyLeads(list) {
+  const todo = list.leads.filter(l => !l.siteChecked);
+  if (!todo.length || list.cancelled) return;
+  list.phase = 'checking';
+  list.progress = { done: 0, total: todo.length };
+  list.removedWithSite = list.removedWithSite || 0;
+  save();
+  await checkAll(todo, (lead, r) => {
+    lead.siteChecked = true;
+    if (r.status === 'match' && !lead.called) {
+      list.leads = list.leads.filter(l => l !== lead);
+      list.removedWithSite++;
+    } else if (r.status !== 'none') {
+      lead.possibleSite = r.url;
+      lead.siteConfirmed = r.status === 'match';
+    }
+    list.progress.done++;
+    save();
+  });
+  list.phase = null;
 }
 
 // ---------- demo data (no key) ----------

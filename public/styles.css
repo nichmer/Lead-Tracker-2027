@@ -382,3 +382,9 @@ body { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
   .hub-grid { grid-template-columns: 1fr; }
   .stops .actions { flex-wrap: wrap; }
 }
+.tag-site {
+  color: var(--text-2); background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(255, 138, 0, 0.45);
+}
+.tag-site:hover { color: var(--orange); background: var(--orange-fill); }
+.tag + .tag-site { margin-left: 6px; }

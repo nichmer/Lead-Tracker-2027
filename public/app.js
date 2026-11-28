@@ -96,7 +96,7 @@ function renderHubs() {
   const stops = H.hubs.reduce((n, h) => n + h.stops.length, 0);
 
   $('#hubsEyebrow').textContent = scanning
-    ? `Scouting · ${Math.round((H.progress.done / Math.max(H.progress.total, 1)) * 100)}%`
+    ? `${H.phase === 'checking' ? 'Checking for websites' : 'Scouting'} · ${Math.round((H.progress.done / Math.max(H.progress.total, 1)) * 100)}%`
     : `Home base · ${H.home.label}`;
   $('#hubsHero').className = 'hero' + (scanning ? ' scanning' : '');
   $('#hubsMeta').innerHTML = H.hubs.length
@@ -164,6 +164,7 @@ function stopHtml(s, i) {
       <div class="sub">${bits.join('<span class="dot">·</span>')}</div>
       <div class="sub">${esc(s.address)}</div>
       ${s.social ? `<a class="tag" href="${esc(s.socialUrl)}" target="_blank" rel="noopener">${esc(s.social)} only</a>` : ''}
+      ${siteTag(s)}
       ${open ? `<textarea class="note" placeholder="How did the visit go?">${esc(s.note)}</textarea>`
              : s.note ? `<div class="note-preview">${esc(s.note)}</div>` : ''}
     </div>
@@ -289,13 +290,13 @@ function render() {
   $('#title').textContent = shortName(L.name);
   if (scanning) {
     const pct = Math.round((L.progress.done / Math.max(L.progress.total, 1)) * 100);
-    $('#eyebrow').textContent = `Searching · ${pct}%`;
+    $('#eyebrow').textContent = L.phase === 'checking' ? `Checking for websites · ${pct}%` : `Searching · ${pct}%`;
     $('#meta').innerHTML = `<strong>${fmt(total)}</strong> found so far within ${L.radiusMi} miles`;
     $('#progressFill').style.transform = `scaleX(${pct / 100})`;
   } else {
     $('#eyebrow').textContent = `${L.radiusMi} mile radius${L.capped ? ' · stopped at search limit' : ''}${L.interrupted ? ' · scan interrupted' : ''}`;
     $('#meta').innerHTML = total
-      ? `<strong>${fmt(total)}</strong> without a website · <strong>${fmt(called)}</strong> called`
+      ? `<strong>${fmt(total)}</strong> without a website · <strong>${fmt(called)}</strong> called${L.removedWithSite ? ` · ${fmt(L.removedWithSite)} dropped for having a site` : ''}`
       : 'No businesses without a website turned up here.';
     $('#progressFill').style.transform = `scaleX(${total ? called / total : 0})`;
   }
@@ -336,6 +337,10 @@ const ARROW = `<svg viewBox="0 0 24 24" width="11" height="11" fill="none" strok
 const profileUrl = l => l.mapsUrl ||
   `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${l.name} ${l.address}`)}`;
 
+// A site exists under this business's name, but it couldn't be confirmed as theirs.
+const siteTag = l => l.possibleSite
+  ? `<a class="tag tag-site" href="${esc(l.possibleSite)}" target="_blank" rel="noopener" title="Check this before you pitch">${l.siteConfirmed ? 'Has a website' : 'Possible site'}: ${esc(l.possibleSite.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))}</a>`
+  : '';
 const shown = new Set(); // rows already on screen don't replay the entrance
 function rowHtml(l) {
   const bits = [];
@@ -355,6 +360,7 @@ function rowHtml(l) {
       <button class="name" aria-expanded="${open}" title="Add a note">${esc(l.name)}</button>
       <div class="sub">${sub}</div>
       ${l.social ? `<a class="tag" href="${esc(l.socialUrl)}" target="_blank" rel="noopener">${esc(l.social)} only</a>` : ''}
+      ${siteTag(l)}
       ${open ? `<textarea class="note" placeholder="Notes from the call">${esc(l.note)}</textarea>`
              : l.note ? `<div class="note-preview">${esc(l.note)}</div>` : ''}
     </div>

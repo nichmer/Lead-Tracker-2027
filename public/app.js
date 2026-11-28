@@ -41,7 +41,191 @@ async function boot() {
   const last = store.get('lastList', null);
   const pick = state.lists.find(l => l.id === last) || state.lists[0];
   if (pick) await loadList(pick.id);
-  else { renderEmptyApp(); openSheet(); }
+  else renderEmptyApp();
+  bindHubs();
+  window.addEventListener('hashchange', route);
+  if (!location.hash) location.replace(`#/${store.get('tab', 'cold')}`);
+  route();
+  if (!pick && currentTab() === 'cold') openSheet();
+}
+
+// ---------- tabs ----------
+const currentTab = () => (location.hash.startsWith('#/hubs') ? 'hubs' : 'cold');
+function route() {
+  const tab = currentTab();
+  store.set('tab', tab);
+  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-current', t.dataset.tab === tab ? 'page' : 'false'));
+  $('#main').hidden = tab !== 'cold';
+  $('#coldActions').hidden = tab !== 'cold';
+  $('#hubsMain').hidden = tab !== 'hubs';
+  $('#hubActions').hidden = tab !== 'hubs';
+  if (tab === 'hubs') {
+    hubState.openId = location.hash.split('/')[2] || null;
+    loadHubs();
+  }
+  window.scrollTo({ top: 0 });
+}
+
+// ---------- in person: hubs ----------
+const hubState = { data: null, openId: null };
+let hubPoll = null;
+
+async function loadHubs() {
+  clearTimeout(hubPoll);
+  try { hubState.data = await api('/api/hubs'); } catch { return; }
+  renderHubs();
+  if (hubState.data.status === 'scanning') hubPoll = setTimeout(loadHubs, 1000);
+}
+
+const visitedCount = h => h.stops.filter(s => s.visited).length;
+const isDone = h => h.stops.length > 0 && visitedCount(h) === h.stops.length;
+
+function renderHubs() {
+  const H = hubState.data;
+  if (!H) return;
+  const open = hubState.openId && H.hubs.find(h => h.id === hubState.openId);
+  $('#hubsIndex').hidden = !!open;
+  $('#hubDetail').hidden = !open;
+  if (open) return renderHub(open);
+  if (hubState.openId) { location.replace('#/hubs'); return; }
+
+  const scanning = H.status === 'scanning';
+  const hubs = [...H.hubs].sort((a, b) => (isDone(a) - isDone(b)) || a.distanceMi - b.distanceMi);
+  const done = H.hubs.filter(isDone).length;
+  const visited = H.hubs.reduce((n, h) => n + visitedCount(h), 0);
+  const stops = H.hubs.reduce((n, h) => n + h.stops.length, 0);
+
+  $('#hubsEyebrow').textContent = scanning
+    ? `Scouting · ${Math.round((H.progress.done / Math.max(H.progress.total, 1)) * 100)}%`
+    : `Home base · ${H.home.label}`;
+  $('#hubsHero').className = 'hero' + (scanning ? ' scanning' : '');
+  $('#hubsMeta').innerHTML = H.hubs.length
+    ? `<strong>${done}</strong> of ${H.hubs.length} hubs conquered · <strong>${visited}</strong> of ${stops} stops visited`
+    : scanning ? 'Scouting shops with no website around Fenton…' : 'No hubs yet.';
+  $('#hubsProgress').style.transform = `scaleX(${scanning
+    ? H.progress.done / Math.max(H.progress.total, 1)
+    : stops ? visited / stops : 0})`;
+  $('#hubsError').hidden = !H.error;
+  $('#hubsError').textContent = H.error ? `Google said: ${H.error}` : '';
+  if (!scanning && H.status === 'done' && H.lastFound === 0 && H.hubs.length)
+    $('#hubsError').hidden = false, $('#hubsError').textContent = 'That scout turned up no new hubs. Try again later.';
+
+  $('#hubEmpty').hidden = H.hubs.length > 0 || scanning;
+  $('#findHubsBtn').disabled = scanning;
+  $('#findHubsBtn').textContent = scanning ? 'Scouting…' : H.hubs.length ? 'Find more hubs' : 'Scout hubs';
+  $('#hubEstimate').textContent = H.estimate.requests
+    ? `About ${fmt(H.estimate.requests)} Google searches (~$${H.estimate.cost.toFixed(2)}, free within your first 1,000 a month).`
+    : '';
+
+  $('#hubGrid').innerHTML = hubs.map(h => {
+    const n = visitedCount(h);
+    const cats = [...new Set(h.stops.map(s => s.category))];
+    const num = H.hubs.indexOf(h) + 1;
+    return `<button class="hub-card${isDone(h) ? ' done' : ''}" data-hub="${h.id}">
+      <span class="ring" style="--p:${n / h.stops.length}"></span>
+      <span class="ring-label">${n}/${h.stops.length}</span>
+      <span class="hub-num">${isDone(h) ? 'Conquered' : `Hub ${String(num).padStart(2, '0')}`}</span>
+      <h3>${esc(h.name)}</h3>
+      <p class="hub-sub">${esc(h.town || 'Near Fenton')} · ${h.distanceMi} mi away</p>
+      <p class="hub-cats">${esc(cats.slice(0, 3).join(' · '))}${cats.length > 3 ? ` +${cats.length - 3}` : ''}</p>
+    </button>`;
+  }).join('');
+}
+
+const directionsUrl = s => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${s.name}, ${s.address}`)}${s.placeId ? `&destination_place_id=${encodeURIComponent(s.placeId)}` : ''}`;
+
+function renderHub(h) {
+  const n = visitedCount(h);
+  $('#hubEyebrow').textContent = `${h.town || 'Near Fenton'} · ${h.distanceMi} mi from home · ${h.spreadMi} mi across`;
+  $('#hubTitle').textContent = h.name;
+  $('#hubMeta').innerHTML = `<strong>${n}</strong> of ${h.stops.length} stops visited`;
+  $('#hubProgress').style.transform = `scaleX(${n / h.stops.length})`;
+  $('#hubConquered').hidden = !isDone(h);
+  const next = h.stops.find(s => !s.visited);
+  const nextBtn = $('#nextStop');
+  nextBtn.hidden = !next;
+  if (next) {
+    nextBtn.href = directionsUrl(next);
+    nextBtn.textContent = n === 0 ? `Start at ${next.name}` : `Next stop: ${next.name}`;
+  }
+  $('#stops').innerHTML = h.stops.map((s, i) => stopHtml(s, i)).join('');
+}
+
+function stopHtml(s, i) {
+  const bits = [`<span class="cat">${esc(s.category)}</span>`];
+  if (s.rating != null) bits.push(`<span class="stars">★ ${s.rating.toFixed(1)}</span>`);
+  bits.push(`<span>${fmt(s.reviews)} review${s.reviews === 1 ? '' : 's'}</span>`);
+  const open = state.open === s.id;
+  const tel = s.phone.replace(/[^\d+]/g, '');
+  return `<li class="lead${s.visited ? ' done' : ''}" data-id="${s.id}">
+    <button class="check" aria-label="${s.visited ? 'Mark not visited' : 'Mark visited'}" aria-pressed="${s.visited}">${CHECK}</button>
+    <div class="body">
+      <button class="name" aria-expanded="${open}" title="Add a note"><span class="stop-num">${String(i + 1).padStart(2, '0')}</span>${esc(s.name)}</button>
+      <div class="sub">${bits.join('<span class="dot">·</span>')}</div>
+      <div class="sub">${esc(s.address)}</div>
+      ${s.social ? `<a class="tag" href="${esc(s.socialUrl)}" target="_blank" rel="noopener">${esc(s.social)} only</a>` : ''}
+      ${open ? `<textarea class="note" placeholder="How did the visit go?">${esc(s.note)}</textarea>`
+             : s.note ? `<div class="note-preview">${esc(s.note)}</div>` : ''}
+    </div>
+    <div class="actions">
+      <a class="go" href="${esc(directionsUrl(s))}" target="_blank" rel="noopener">Directions</a>
+      ${s.phone ? `<a class="call" href="tel:${tel}">${esc(s.phone)}</a>` : ''}
+      <a class="profile" href="${esc(profileUrl(s))}" target="_blank" rel="noopener">${GOOGLE}Profile${ARROW}</a>
+    </div>
+  </li>`;
+}
+
+function bindHubs() {
+  const scout = async () => {
+    try { hubState.data = await api('/api/hubs/scan', { method: 'POST' }); } catch (e) { return alert(e.message); }
+    renderHubs();
+    clearTimeout(hubPoll);
+    hubPoll = setTimeout(loadHubs, 800);
+  };
+  $('#findHubsBtn').addEventListener('click', () => {
+    const e = hubState.data?.estimate;
+    if (e?.requests && hubState.data.hubs.length &&
+        !confirm(`Scout for more hubs? About ${fmt(e.requests)} Google searches (~$${e.cost.toFixed(2)}).`)) return;
+    scout();
+  });
+  $('#scoutBtn').addEventListener('click', scout);
+  $('#hubGrid').addEventListener('click', e => {
+    const card = e.target.closest('.hub-card');
+    if (card) location.hash = `#/hubs/${card.dataset.hub}`;
+  });
+  $('#hubBack').addEventListener('click', () => { location.hash = '#/hubs'; });
+
+  const hub = () => hubState.data.hubs.find(h => h.id === hubState.openId);
+  const patch = (s, body) => api(`/api/hubs/${hubState.openId}/stops/${s.id}`, { method: 'PATCH', body }).catch(() => {});
+  $('#stops').addEventListener('click', e => {
+    const li = e.target.closest('.lead'); if (!li) return;
+    const s = hub().stops.find(x => x.id === li.dataset.id);
+    if (e.target.closest('.check')) {
+      s.visited = !s.visited;
+      li.classList.toggle('done', s.visited);
+      patch(s, { visited: s.visited });
+      setTimeout(() => renderHub(hub()), 500);
+    } else if (e.target.closest('.name')) {
+      state.open = state.open === s.id ? null : s.id;
+      renderHub(hub());
+      if (state.open) $('#stops').querySelector(`[data-id="${s.id}"] .note`)?.focus();
+    }
+  });
+  const noteTimers = new Map();
+  $('#stops').addEventListener('input', e => {
+    if (!e.target.classList.contains('note')) return;
+    const id = e.target.closest('.lead').dataset.id;
+    const s = hub().stops.find(x => x.id === id);
+    s.note = e.target.value;
+    clearTimeout(noteTimers.get(id));
+    noteTimers.set(id, setTimeout(() => patch(s, { note: s.note }), 500));
+  });
+  $('#removeHub').addEventListener('click', async () => {
+    const h = hub();
+    if (!h || !confirm(`Remove “${h.name}” and its visit history?`)) return;
+    await api(`/api/hubs/${h.id}`, { method: 'DELETE' });
+    location.hash = '#/hubs';
+  });
 }
 
 async function refreshLists() {

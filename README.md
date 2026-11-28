@@ -2,6 +2,13 @@
 
 Finds contractors within a radius (up to 500 miles) that have **no website** (or only a Facebook/Yelp-style page), and lets you work through them like a to-do list.
 
+Two tabs:
+
+- **Cold call:** contractors with no website, sorted by rating, checked off as you call.
+- **In person:** "hubs" of up to 10 walk-in shops (barbers, phone stores, music stores, boutiques, bakeries…) with no website,
+  all within about a mile of each other, around home base in Fenton, MO. Check off each stop as you visit; finish all of them to conquer the hub.
+  One scout is about 294 Google searches (~$10). "Find more hubs" searches slightly different spots each time to turn up new shops.
+
 ## Run it on your Mac
 
 ```bash

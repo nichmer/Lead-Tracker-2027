@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { createHubs } from './hubs.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 try { process.loadEnvFile(path.join(ROOT, '.env')); } catch {}
@@ -57,6 +58,7 @@ function socialLabel(url) {
 let db = { lists: [] };
 try { db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); } catch {}
 for (const l of db.lists) if (l.status === 'scanning') { l.status = 'done'; l.interrupted = true; }
+if (!DEMO) db.lists = db.lists.filter(l => !l.demo); // sample lists go once real data is on
 let saveTimer = null;
 function save() {
   clearTimeout(saveTimer);
@@ -120,9 +122,9 @@ const FIELDS = [
   'places.googleMapsUri', 'places.businessStatus', 'nextPageToken',
 ].join(',');
 
-async function searchText(body, fieldMask = FIELDS) {
+async function searchText(body, fieldMask = FIELDS, method = 'searchText') {
   for (let attempt = 0; attempt < 3; attempt++) {
-    const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
+    const res = await fetch(`https://places.googleapis.com/v1/places:${method}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': API_KEY, 'X-Goog-FieldMask': fieldMask },
       body: JSON.stringify(body),
@@ -288,6 +290,9 @@ async function demoScan(list) {
   save();
 }
 
+// ---------- in-person hubs ----------
+const hubs = createHubs({ db, save, searchText, distanceKm, socialLabel, cityFrom, DEMO, MAX_REQUESTS, PRICE_PER_REQUEST });
+
 // ---------- http ----------
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
 function send(res, status, data) {
@@ -360,6 +365,20 @@ const server = http.createServer(async (req, res) => {
         const r = Math.min(Math.max(Number(url.searchParams.get('radius')) || 150, 5), MAX_RADIUS_MI);
         const n = Math.min(Math.max(Number(url.searchParams.get('niches')) || 0, 0), NICHES.length);
         return send(res, 200, DEMO ? { requests: 0, cost: 0, cap: MAX_REQUESTS } : estimate(r, n));
+      }
+
+      if (parts[1] === 'hubs') {
+        if (req.method === 'GET' && parts.length === 2) return send(res, 200, hubs.state());
+        if (req.method === 'POST' && parts[2] === 'scan') {
+          hubs.startScan();
+          return send(res, 202, hubs.state());
+        }
+        if (req.method === 'PATCH' && parts[3] === 'stops' && parts[4]) {
+          const stop = hubs.updateStop(parts[2], parts[4], await readBody(req));
+          return stop ? send(res, 200, stop) : send(res, 404, { error: 'Stop not found.' });
+        }
+        if (req.method === 'DELETE' && parts.length === 3)
+          return hubs.removeHub(parts[2]) ? send(res, 200, { ok: true }) : send(res, 404, { error: 'Hub not found.' });
       }
 
       if (parts[1] === 'lists') {

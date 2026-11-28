@@ -18,12 +18,15 @@
   <header class="bar">
     <div class="bar-inner">
       <span class="wordmark">Leads</span>
-      <div class="bar-right">
+      <div class="bar-right" id="coldActions">
         <label class="switcher" hidden>
           <span class="sr">Saved lists</span>
           <select id="listSelect"></select>
         </label>
         <button class="btn btn-ghost" id="newListBtn">New list</button>
+      </div>
+      <div class="bar-right" id="hubActions" hidden>
+        <button class="btn btn-ghost" id="findHubsBtn">Find more hubs</button>
       </div>
     </div>
   </header>
@@ -63,6 +66,57 @@
       <button class="link-danger" id="deleteList">Delete this list</button>
     </footer>
   </main>
+
+  <!-- In person: hubs around home base -->
+  <main class="wrap" id="hubsMain" hidden>
+    <section id="hubsIndex">
+      <section class="hero" id="hubsHero">
+        <p class="eyebrow" id="hubsEyebrow">Home base · Fenton, MO</p>
+        <h1>Hubs</h1>
+        <p class="meta" id="hubsMeta"></p>
+        <div class="progress" aria-hidden="true"><span id="hubsProgress"></span></div>
+        <p class="error" id="hubsError" hidden></p>
+      </section>
+      <div class="hub-grid" id="hubGrid"></div>
+      <div class="hub-empty" id="hubEmpty" hidden>
+        <p>Ten shops, one stretch of road, zero websites.<br>Scout the area around Fenton to unlock your first hubs.</p>
+        <button class="btn btn-primary btn-inline" id="scoutBtn">Scout hubs</button>
+        <p class="estimate" id="hubEstimate"></p>
+      </div>
+    </section>
+
+    <section id="hubDetail" hidden>
+      <button class="back" id="hubBack">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        Hubs
+      </button>
+      <section class="hero hero-tight">
+        <p class="eyebrow" id="hubEyebrow"></p>
+        <h1 id="hubTitle"></h1>
+        <p class="meta" id="hubMeta"></p>
+        <div class="progress" aria-hidden="true"><span id="hubProgress"></span></div>
+      </section>
+      <div class="conquered" id="hubConquered" hidden>
+        <strong>Hub conquered.</strong> All stops visited. On to the next one.
+      </div>
+      <a class="btn btn-primary next-stop" id="nextStop" target="_blank" rel="noopener"></a>
+      <ol class="leads stops" id="stops"></ol>
+      <footer class="foot">
+        <button class="link-danger" id="removeHub">Remove this hub</button>
+      </footer>
+    </section>
+  </main>
+
+  <nav class="tabbar" aria-label="Sections">
+    <a class="tab" href="#/cold" data-tab="cold">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>
+      <span>Cold call</span>
+    </a>
+    <a class="tab" href="#/hubs" data-tab="hubs">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+      <span>In person</span>
+    </a>
+  </nav>
 
   <dialog class="sheet" id="sheet">
     <form method="dialog" id="newForm" novalidate>
